@@ -1,3 +1,6 @@
+import 'package:connect_b/app/router/app_router.dart';
+import 'package:connect_b/app/theme/app_theme.dart';
+import 'package:connect_b/core/services/navigation_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,10 +19,7 @@ Future<void> main() async {
     throw Exception('Missing SUPABASE_ANON_KEY in .env');
   }
 
-  await Supabase.initialize(
-    url: supabaseUrl,
-    anonKey: supabaseAnonKey,
-  );
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
 
   runApp(const ConnectBApp());
 }
@@ -31,10 +31,11 @@ class ConnectBApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Connect B',
-      home: const Scaffold(
-        body: SizedBox.shrink(),
-      ),
+      title: 'BAUST Connect',
+      theme: AppTheme.light,
+      navigatorKey: NavigationService.instance.navigatorKey,
+      initialRoute: AppRoutes.login,
+      onGenerateRoute: AppRouter.onGenerateRoute,
     );
   }
 }
