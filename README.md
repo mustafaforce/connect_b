@@ -9,9 +9,10 @@ Flutter + Supabase app for student-alumni networking.
 - Profile metadata capture at signup (`full_name`, `department`, `batch`)
 - University email enforcement in signup (`@baust.edu.bd`)
 - Home dashboard with live counts
-- Alumni directory with search by name/department
-- Read-only jobs list
+- Alumni directory with search + quick filters (batch/company/country)
+- Jobs list with apply link + save/unsave bookmark
 - Read-only announcements list
+- Profile edit page (full name, department, batch, company, country, expertise)
 
 ## Tech Stack
 
@@ -44,6 +45,7 @@ Run files in order:
 3. `supabase/sql/003_jobs_schema.sql`
 4. `supabase/sql/004_announcements_schema.sql`
 5. `supabase/sql/005_seed_mvp_data.sql` (optional sample data)
+6. `supabase/sql/006_saved_jobs_schema.sql`
 
 ## Current Scope Boundaries
 

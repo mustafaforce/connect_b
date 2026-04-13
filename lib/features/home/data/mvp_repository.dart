@@ -1,6 +1,7 @@
 import 'package:connect_b/features/home/data/models/alumni_profile.dart';
 import 'package:connect_b/features/home/data/models/announcement_item.dart';
 import 'package:connect_b/features/home/data/models/job_post.dart';
+import 'package:connect_b/features/profile/data/models/app_profile.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MvpRepository {
@@ -8,6 +9,14 @@ class MvpRepository {
     : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+
+  String get _currentUserId {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw AuthException('No authenticated user.');
+    }
+    return user.id;
+  }
 
   Future<String?> fetchCurrentUserName() async {
     final user = _client.auth.currentUser;
@@ -41,6 +50,9 @@ class MvpRepository {
 
   Future<List<AlumniProfile>> fetchAlumni({
     String query = '',
+    String? batch,
+    String? company,
+    String? country,
     int limit = 80,
   }) async {
     var request = _client
@@ -55,11 +67,58 @@ class MvpRepository {
       final safe = _safePattern(cleanedQuery);
       request = request.or('full_name.ilike.%$safe%,department.ilike.%$safe%');
     }
+    if (batch != null && batch.trim().isNotEmpty) {
+      request = request.eq('batch', batch.trim());
+    }
+    if (company != null && company.trim().isNotEmpty) {
+      request = request.eq('company', company.trim());
+    }
+    if (country != null && country.trim().isNotEmpty) {
+      request = request.eq('country', country.trim());
+    }
 
     final response = await request.order('full_name').limit(limit);
     return (response as List<dynamic>)
         .map((item) => AlumniProfile.fromMap(item as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<DirectoryFilterOptions> fetchDirectoryFilterOptions() async {
+    final response = await _client
+        .from('profiles')
+        .select('batch, company, country')
+        .eq('role', 'alumni')
+        .limit(600);
+
+    final batches = <String>{};
+    final companies = <String>{};
+    final countries = <String>{};
+
+    for (final item in response as List<dynamic>) {
+      final map = item as Map<String, dynamic>;
+      final batch = map['batch']?.toString().trim();
+      final company = map['company']?.toString().trim();
+      final country = map['country']?.toString().trim();
+      if (batch != null && batch.isNotEmpty) {
+        batches.add(batch);
+      }
+      if (company != null && company.isNotEmpty) {
+        companies.add(company);
+      }
+      if (country != null && country.isNotEmpty) {
+        countries.add(country);
+      }
+    }
+
+    final sortedBatches = batches.toList()..sort();
+    final sortedCompanies = companies.toList()..sort();
+    final sortedCountries = countries.toList()..sort();
+
+    return DirectoryFilterOptions(
+      batches: sortedBatches,
+      companies: sortedCompanies,
+      countries: sortedCountries,
+    );
   }
 
   Future<List<JobPost>> fetchJobs({int limit = 40}) async {
@@ -74,6 +133,69 @@ class MvpRepository {
     return (response as List<dynamic>)
         .map((item) => JobPost.fromMap(item as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<Set<int>> fetchSavedJobIds() async {
+    final userId = _currentUserId;
+    final response = await _client
+        .from('saved_jobs')
+        .select('job_id')
+        .eq('user_id', userId);
+
+    return (response as List<dynamic>)
+        .map((item) => (item as Map<String, dynamic>)['job_id'] as num)
+        .map((id) => id.toInt())
+        .toSet();
+  }
+
+  Future<void> saveJob(int jobId) async {
+    final userId = _currentUserId;
+    await _client.from('saved_jobs').upsert({
+      'user_id': userId,
+      'job_id': jobId,
+    });
+  }
+
+  Future<void> unsaveJob(int jobId) async {
+    final userId = _currentUserId;
+    await _client
+        .from('saved_jobs')
+        .delete()
+        .eq('user_id', userId)
+        .eq('job_id', jobId);
+  }
+
+  Future<AppProfile> fetchCurrentUserProfile() async {
+    final profile = await _client
+        .from('profiles')
+        .select(
+          'id, email, full_name, role, department, batch, company, country, expertise, avatar_url',
+        )
+        .eq('id', _currentUserId)
+        .single();
+
+    return AppProfile.fromMap(profile);
+  }
+
+  Future<void> updateCurrentUserProfile({
+    required String fullName,
+    required String department,
+    required String batch,
+    String? company,
+    String? country,
+    String? expertise,
+  }) async {
+    await _client
+        .from('profiles')
+        .update({
+          'full_name': fullName.trim(),
+          'department': department.trim(),
+          'batch': batch.trim(),
+          'company': _toNullable(company),
+          'country': _toNullable(country),
+          'expertise': _toNullable(expertise),
+        })
+        .eq('id', _currentUserId);
   }
 
   Future<List<AnnouncementItem>> fetchAnnouncements({int limit = 40}) async {
@@ -96,4 +218,24 @@ class MvpRepository {
         .replaceAll('%', '')
         .replaceAll('*', '');
   }
+
+  String? _toNullable(String? value) {
+    final cleaned = value?.trim();
+    if (cleaned == null || cleaned.isEmpty) {
+      return null;
+    }
+    return cleaned;
+  }
+}
+
+class DirectoryFilterOptions {
+  const DirectoryFilterOptions({
+    required this.batches,
+    required this.companies,
+    required this.countries,
+  });
+
+  final List<String> batches;
+  final List<String> companies;
+  final List<String> countries;
 }

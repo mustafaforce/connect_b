@@ -1,6 +1,7 @@
 import 'package:connect_b/features/auth/presentation/pages/login_page.dart';
 import 'package:connect_b/features/auth/presentation/pages/signup_page.dart';
 import 'package:connect_b/features/home/presentation/pages/home_page.dart';
+import 'package:connect_b/features/profile/presentation/pages/profile_edit_page.dart';
 import 'package:flutter/material.dart';
 
 class AppRoutes {
@@ -9,6 +10,7 @@ class AppRoutes {
   static const String login = '/login';
   static const String signUp = '/signup';
   static const String home = '/home';
+  static const String profileEdit = '/profile/edit';
 }
 
 class AppRouter {
@@ -29,6 +31,11 @@ class AppRouter {
       case AppRoutes.home:
         return MaterialPageRoute<void>(
           builder: (_) => const HomePage(),
+          settings: settings,
+        );
+      case AppRoutes.profileEdit:
+        return MaterialPageRoute<void>(
+          builder: (_) => const ProfileEditPage(),
           settings: settings,
         );
       default:
