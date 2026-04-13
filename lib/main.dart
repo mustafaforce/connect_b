@@ -21,11 +21,17 @@ Future<void> main() async {
 
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
 
-  runApp(const ConnectBApp());
+  runApp(
+    ConnectBApp(
+      hasSession: Supabase.instance.client.auth.currentSession != null,
+    ),
+  );
 }
 
 class ConnectBApp extends StatelessWidget {
-  const ConnectBApp({super.key});
+  const ConnectBApp({required this.hasSession, super.key});
+
+  final bool hasSession;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +40,7 @@ class ConnectBApp extends StatelessWidget {
       title: 'BAUST Connect',
       theme: AppTheme.light,
       navigatorKey: NavigationService.instance.navigatorKey,
-      initialRoute: AppRoutes.login,
+      initialRoute: hasSession ? AppRoutes.home : AppRoutes.login,
       onGenerateRoute: AppRouter.onGenerateRoute,
     );
   }

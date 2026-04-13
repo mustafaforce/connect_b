@@ -1,183 +1,511 @@
-import 'package:connect_b/app/theme/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-class HomePage extends StatelessWidget {
+import 'package:connect_b/app/router/app_router.dart';
+import 'package:connect_b/app/theme/app_theme.dart';
+import 'package:connect_b/core/services/navigation_service.dart';
+import 'package:connect_b/features/home/data/models/alumni_profile.dart';
+import 'package:connect_b/features/home/data/models/announcement_item.dart';
+import 'package:connect_b/features/home/data/models/job_post.dart';
+import 'package:connect_b/features/home/data/mvp_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  static const _tabTitles = ['Home', 'Directory', 'Jobs', 'Announcements'];
+  final MvpRepository _repository = MvpRepository();
+  int _selectedIndex = 0;
+  int _refreshSeed = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final currentUser = Supabase.instance.client.auth.currentUser;
+    if (currentUser == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        NavigationService.instance.pushReplacementNamed(AppRoutes.login);
+      });
+    }
+  }
+
+  Future<void> _signOut() async {
+    await Supabase.instance.client.auth.signOut();
+    if (!mounted) {
+      return;
+    }
+    NavigationService.instance.pushReplacementNamed(AppRoutes.login);
+  }
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 840;
+    final isDesktop = width >= 900;
 
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('BAUST Connect'),
+        title: Text(_tabTitles[_selectedIndex]),
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none),
+            tooltip: 'Refresh',
+            onPressed: () => setState(() => _refreshSeed++),
+            icon: const Icon(Icons.refresh),
           ),
-          const Padding(
-            padding: EdgeInsets.only(right: 14),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: AppColors.deepBlue,
-              child: Text('A', style: TextStyle(color: Colors.white)),
-            ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout),
           ),
         ],
       ),
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppColors.softMint.withValues(alpha: 0.55), Colors.white],
+            colors: [AppColors.softMint.withValues(alpha: 0.42), Colors.white],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
         ),
-        child: SafeArea(
-          child: isDesktop ? _desktopLayout(context) : _mobileLayout(context),
-        ),
+        child: SafeArea(child: isDesktop ? _desktopLayout() : _tabBody()),
       ),
       bottomNavigationBar: isDesktop
           ? null
           : NavigationBar(
-              selectedIndex: 0,
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) {
+                setState(() => _selectedIndex = index);
+              },
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
                   label: 'Home',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.group_outlined),
+                  selectedIcon: Icon(Icons.group),
                   label: 'Directory',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.work_outline),
+                  selectedIcon: Icon(Icons.work),
                   label: 'Jobs',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  label: 'Chat',
+                  icon: Icon(Icons.campaign_outlined),
+                  selectedIcon: Icon(Icons.campaign),
+                  label: 'Notice',
                 ),
               ],
             ),
     );
   }
 
-  Widget _desktopLayout(BuildContext context) {
+  Widget _desktopLayout() {
     return Row(
       children: [
         NavigationRail(
-          selectedIndex: 0,
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: (index) {
+            setState(() => _selectedIndex = index);
+          },
           labelType: NavigationRailLabelType.all,
           destinations: const [
             NavigationRailDestination(
               icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
               label: Text('Home'),
             ),
             NavigationRailDestination(
               icon: Icon(Icons.group_outlined),
+              selectedIcon: Icon(Icons.group),
               label: Text('Directory'),
             ),
             NavigationRailDestination(
               icon: Icon(Icons.work_outline),
+              selectedIcon: Icon(Icons.work),
               label: Text('Jobs'),
             ),
             NavigationRailDestination(
               icon: Icon(Icons.campaign_outlined),
+              selectedIcon: Icon(Icons.campaign),
               label: Text('Notice'),
             ),
           ],
         ),
         const VerticalDivider(width: 1),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: _homeContent(context, twoColumn: true),
-          ),
-        ),
+        Expanded(child: _tabBody()),
       ],
     );
   }
 
-  Widget _mobileLayout(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-      child: _homeContent(context, twoColumn: false),
-    );
-  }
-
-  Widget _homeContent(BuildContext context, {required bool twoColumn}) {
-    if (!twoColumn) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _tabBody() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: IndexedStack(
+        index: _selectedIndex,
         children: [
-          _heroCard(context),
-          const SizedBox(height: 16),
-          _quickActions(context),
-          const SizedBox(height: 16),
-          _sectionTitle(context, 'Latest Announcements'),
-          const SizedBox(height: 10),
-          _announcementList(),
-          const SizedBox(height: 16),
-          _sectionTitle(context, 'Jobs & Internships'),
-          const SizedBox(height: 10),
-          _jobsList(),
-          const SizedBox(height: 16),
-          _sectionTitle(context, 'Suggested Alumni'),
-          const SizedBox(height: 10),
-          _alumniList(),
+          _HomeOverviewTab(repository: _repository, refreshSeed: _refreshSeed),
+          _DirectoryTab(repository: _repository, refreshSeed: _refreshSeed),
+          _JobsTab(repository: _repository, refreshSeed: _refreshSeed),
+          _AnnouncementsTab(repository: _repository, refreshSeed: _refreshSeed),
         ],
-      );
-    }
+      ),
+    );
+  }
+}
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+class _HomeOverviewTab extends StatefulWidget {
+  const _HomeOverviewTab({required this.repository, required this.refreshSeed});
+
+  final MvpRepository repository;
+  final int refreshSeed;
+
+  @override
+  State<_HomeOverviewTab> createState() => _HomeOverviewTabState();
+}
+
+class _HomeOverviewTabState extends State<_HomeOverviewTab> {
+  late Future<_OverviewData> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeOverviewTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSeed != widget.refreshSeed) {
+      _future = _load();
+    }
+  }
+
+  Future<_OverviewData> _load() async {
+    final results = await Future.wait<dynamic>([
+      widget.repository.fetchCurrentUserName(),
+      widget.repository.fetchCounts(),
+      widget.repository.fetchJobs(limit: 3),
+      widget.repository.fetchAnnouncements(limit: 3),
+    ]);
+
+    final counts = results[1] as ({int alumni, int jobs, int announcements});
+    return _OverviewData(
+      userName: results[0] as String?,
+      alumniCount: counts.alumni,
+      jobsCount: counts.jobs,
+      announcementCount: counts.announcements,
+      jobs: results[2] as List<JobPost>,
+      announcements: results[3] as List<AnnouncementItem>,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_OverviewData>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return _ErrorState(message: 'Could not load dashboard data.');
+        }
+
+        final data = snapshot.data!;
+        return ListView(
+          children: [
+            _HeroCard(
+              name: data.userName,
+              alumniCount: data.alumniCount,
+              jobsCount: data.jobsCount,
+              announcementCount: data.announcementCount,
+            ),
+            const SizedBox(height: 16),
+            _SectionHeader(title: 'Latest Jobs'),
+            const SizedBox(height: 8),
+            if (data.jobs.isEmpty)
+              const _EmptyState(message: 'No jobs yet.')
+            else
+              ...data.jobs.map((job) => _JobTile(job: job)),
+            const SizedBox(height: 12),
+            _SectionHeader(title: 'Latest Announcements'),
+            const SizedBox(height: 8),
+            if (data.announcements.isEmpty)
+              const _EmptyState(message: 'No announcements yet.')
+            else
+              ...data.announcements.map(
+                (item) => _AnnouncementTile(item: item),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DirectoryTab extends StatefulWidget {
+  const _DirectoryTab({required this.repository, required this.refreshSeed});
+
+  final MvpRepository repository;
+  final int refreshSeed;
+
+  @override
+  State<_DirectoryTab> createState() => _DirectoryTabState();
+}
+
+class _DirectoryTabState extends State<_DirectoryTab> {
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  late Future<List<AlumniProfile>> _future;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DirectoryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSeed != widget.refreshSeed) {
+      _future = _load(query: _query);
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<List<AlumniProfile>> _load({String query = ''}) {
+    return widget.repository.fetchAlumni(query: query, limit: 120);
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 320), () {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _query = value.trim();
+        _future = _load(query: _query);
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
       children: [
-        Expanded(
-          flex: 7,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _heroCard(context),
-              const SizedBox(height: 16),
-              _quickActions(context),
-              const SizedBox(height: 16),
-              _sectionTitle(context, 'Latest Announcements'),
-              const SizedBox(height: 10),
-              _announcementList(),
-              const SizedBox(height: 16),
-              _sectionTitle(context, 'Jobs & Internships'),
-              const SizedBox(height: 10),
-              _jobsList(),
-            ],
+        TextField(
+          controller: _searchController,
+          onChanged: _onSearchChanged,
+          decoration: InputDecoration(
+            hintText: 'Search by name or department',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _query = '';
+                        _future = _load();
+                      });
+                    },
+                  ),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(height: 12),
         Expanded(
-          flex: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionTitle(context, 'Suggested Alumni'),
-              const SizedBox(height: 10),
-              _alumniList(),
-              const SizedBox(height: 16),
-              _sectionTitle(context, 'Connect Requests'),
-              const SizedBox(height: 10),
-              _requestCard(),
-            ],
+          child: FutureBuilder<List<AlumniProfile>>(
+            future: _future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return const _ErrorState(
+                  message: 'Could not load alumni directory.',
+                );
+              }
+
+              final items = snapshot.data ?? const [];
+              if (items.isEmpty) {
+                return const _EmptyState(
+                  message: 'No alumni found for this search.',
+                );
+              }
+
+              return ListView.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final alumni = items[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: AppColors.deepBlue,
+                        child: Text(
+                          _initialOf(alumni.fullName),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      title: Text(alumni.fullName),
+                      subtitle: Text(alumni.subtitle),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _heroCard(BuildContext context) {
+class _JobsTab extends StatefulWidget {
+  const _JobsTab({required this.repository, required this.refreshSeed});
+
+  final MvpRepository repository;
+  final int refreshSeed;
+
+  @override
+  State<_JobsTab> createState() => _JobsTabState();
+}
+
+class _JobsTabState extends State<_JobsTab> {
+  late Future<List<JobPost>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.repository.fetchJobs(limit: 100);
+  }
+
+  @override
+  void didUpdateWidget(covariant _JobsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSeed != widget.refreshSeed) {
+      _future = widget.repository.fetchJobs(limit: 100);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<JobPost>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const _ErrorState(message: 'Could not load jobs.');
+        }
+
+        final jobs = snapshot.data ?? const [];
+        if (jobs.isEmpty) {
+          return const _EmptyState(message: 'No jobs posted yet.');
+        }
+
+        return ListView(
+          children: jobs.map((job) => _JobTile(job: job)).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _AnnouncementsTab extends StatefulWidget {
+  const _AnnouncementsTab({
+    required this.repository,
+    required this.refreshSeed,
+  });
+
+  final MvpRepository repository;
+  final int refreshSeed;
+
+  @override
+  State<_AnnouncementsTab> createState() => _AnnouncementsTabState();
+}
+
+class _AnnouncementsTabState extends State<_AnnouncementsTab> {
+  late Future<List<AnnouncementItem>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.repository.fetchAnnouncements(limit: 100);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnouncementsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSeed != widget.refreshSeed) {
+      _future = widget.repository.fetchAnnouncements(limit: 100);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<AnnouncementItem>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return const _ErrorState(message: 'Could not load announcements.');
+        }
+
+        final announcements = snapshot.data ?? const [];
+        if (announcements.isEmpty) {
+          return const _EmptyState(message: 'No announcements yet.');
+        }
+
+        return ListView(
+          children: announcements
+              .map((item) => _AnnouncementTile(item: item))
+              .toList(),
+        );
+      },
+    );
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    this.name,
+    required this.alumniCount,
+    required this.jobsCount,
+    required this.announcementCount,
+  });
+
+  final String? name;
+  final int alumniCount;
+  final int jobsCount;
+  final int announcementCount;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -191,7 +519,7 @@ class HomePage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Welcome to BAUST Connect',
+            'Welcome ${name?.trim().isNotEmpty == true ? name : 'to BAUST Connect'}',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w800,
@@ -199,77 +527,90 @@ class HomePage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Connect with alumni, discover internships, and stay updated with campus announcements.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.9),
-            ),
+            'Beginner MVP running with live Supabase data.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
           ),
           const SizedBox(height: 14),
           Wrap(
             spacing: 10,
             runSpacing: 10,
-            children: const [
-              _StatChip(label: 'Alumni', value: '1.2k+'),
-              _StatChip(label: 'Jobs', value: '86'),
-              _StatChip(label: 'Announcements', value: '14'),
+            children: [
+              _StatChip(label: 'Alumni', value: alumniCount.toString()),
+              _StatChip(label: 'Jobs', value: jobsCount.toString()),
+              _StatChip(label: 'Notices', value: announcementCount.toString()),
             ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _quickActions(BuildContext context) {
-    final actions = [
-      (Icons.group_outlined, 'Directory'),
-      (Icons.send_outlined, 'Connect'),
-      (Icons.work_outline, 'Internships'),
-      (Icons.campaign_outlined, 'Announcements'),
+class _JobTile extends StatelessWidget {
+  const _JobTile({required this.job});
+
+  final JobPost job;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleParts = <String>[
+      job.company,
+      if (job.location != null && job.location!.trim().isNotEmpty)
+        job.location!,
+      if (job.deadline != null) 'Deadline: ${_formatDate(job.deadline!)}',
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1.2,
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: AppColors.softMint,
+          child: Icon(Icons.work_outline, color: AppColors.deepBlue),
+        ),
+        title: Text(job.title),
+        subtitle: Text(subtitleParts.join(' • ')),
       ),
-      itemCount: actions.length,
-      itemBuilder: (context, index) {
-        final (icon, title) = actions[index];
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppColors.deepBlue.withValues(alpha: 0.12),
-            ),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () {},
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: AppColors.deepBlue),
-                const SizedBox(height: 8),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
+}
 
-  Widget _sectionTitle(BuildContext context, String title) {
+class _AnnouncementTile extends StatelessWidget {
+  const _AnnouncementTile({required this.item});
+
+  final AnnouncementItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleParts = <String>[
+      item.details,
+      if (item.eventLocation != null && item.eventLocation!.trim().isNotEmpty)
+        item.eventLocation!,
+      if (item.eventDate != null) _formatDate(item.eventDate!),
+    ];
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: AppColors.softMint,
+          child: Icon(Icons.campaign_outlined, color: AppColors.deepBlue),
+        ),
+        title: Text(item.title),
+        subtitle: Text(subtitleParts.join(' • ')),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
     return Text(
       title,
       style: Theme.of(
@@ -277,125 +618,42 @@ class HomePage extends StatelessWidget {
       ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
     );
   }
+}
 
-  Widget _announcementList() {
-    final data = const [
-      ('Scholarship Info Session', 'Engineering Auditorium • Tomorrow'),
-      ('Alumni Meet 2026', 'Registration open now'),
-      ('Workshop: CV Building', 'Department of CSE • Friday'),
-    ];
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.message});
 
-    return Column(
-      children: data
-          .map(
-            (item) => _listCard(
-              icon: Icons.campaign_outlined,
-              title: item.$1,
-              subtitle: item.$2,
-              action: 'View',
-            ),
-          )
-          .toList(),
-    );
-  }
+  final String message;
 
-  Widget _jobsList() {
-    final data = const [
-      ('Software Engineer Intern', 'TechNova Ltd • Deadline: 12 Apr'),
-      ('Graduate Trainee', 'FinEdge Solutions • Deadline: 18 Apr'),
-    ];
-
-    return Column(
-      children: data
-          .map(
-            (item) => _listCard(
-              icon: Icons.work_outline,
-              title: item.$1,
-              subtitle: item.$2,
-              action: 'Save',
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  Widget _alumniList() {
-    final data = const [
-      ('Sarah Ahmed', 'CSE 2019 • Product Designer, Pathao'),
-      ('Rahim Hasan', 'EEE 2018 • Software Engineer, Samsung'),
-      ('Nabila Noor', 'BBA 2020 • HR Specialist, Unilever'),
-    ];
-
-    return Column(
-      children: data
-          .map(
-            (item) => _listCard(
-              icon: Icons.person_outline,
-              title: item.$1,
-              subtitle: item.$2,
-              action: 'Connect',
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  Widget _requestCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('2 new requests', style: TextStyle(fontWeight: FontWeight.w700)),
-          SizedBox(height: 6),
-          Text('Review alumni connection requests and respond quickly.'),
-        ],
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          message,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+        ),
       ),
     );
   }
+}
 
-  Widget _listCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String action,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.deepBlue.withValues(alpha: 0.1)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: AppColors.softMint,
-            child: Icon(icon, color: AppColors.deepBlue, size: 18),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: Colors.black54)),
-              ],
-            ),
-          ),
-          TextButton(onPressed: () {}, child: Text(action)),
-        ],
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        message,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyLarge?.copyWith(color: AppColors.accentRed),
       ),
     );
   }
@@ -431,4 +689,49 @@ class _StatChip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _OverviewData {
+  const _OverviewData({
+    required this.userName,
+    required this.alumniCount,
+    required this.jobsCount,
+    required this.announcementCount,
+    required this.jobs,
+    required this.announcements,
+  });
+
+  final String? userName;
+  final int alumniCount;
+  final int jobsCount;
+  final int announcementCount;
+  final List<JobPost> jobs;
+  final List<AnnouncementItem> announcements;
+}
+
+String _initialOf(String fullName) {
+  final trimmed = fullName.trim();
+  if (trimmed.isEmpty) {
+    return '?';
+  }
+  return trimmed[0].toUpperCase();
+}
+
+String _formatDate(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final local = date.toLocal();
+  return '${local.day} ${months[local.month - 1]} ${local.year}';
 }

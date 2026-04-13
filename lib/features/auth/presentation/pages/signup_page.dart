@@ -13,8 +13,12 @@ class SignUpPage extends StatefulWidget {
 }
 
 class _SignUpPageState extends State<SignUpPage> {
+  static const String _universityDomain = '@baust.edu.bd';
+
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _departmentController = TextEditingController();
+  final _batchController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   String _selectedRole = 'Student';
@@ -35,6 +39,8 @@ class _SignUpPageState extends State<SignUpPage> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _departmentController.dispose();
+    _batchController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -43,6 +49,8 @@ class _SignUpPageState extends State<SignUpPage> {
   Future<void> _createAccount() async {
     final fullName = _nameController.text.trim();
     final email = _emailController.text.trim().toLowerCase();
+    final department = _departmentController.text.trim();
+    final batch = _batchController.text.trim();
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
@@ -52,6 +60,18 @@ class _SignUpPageState extends State<SignUpPage> {
     }
     if (email.isEmpty) {
       _showMessage('Please enter your email.');
+      return;
+    }
+    if (!email.endsWith(_universityDomain)) {
+      _showMessage('Use your university email ($_universityDomain).');
+      return;
+    }
+    if (department.length < 2) {
+      _showMessage('Please enter your department.');
+      return;
+    }
+    if (batch.isEmpty) {
+      _showMessage('Please enter your batch.');
       return;
     }
     if (password.length < 8) {
@@ -68,7 +88,12 @@ class _SignUpPageState extends State<SignUpPage> {
       await Supabase.instance.client.auth.signUp(
         email: email,
         password: password,
-        data: {'full_name': fullName, 'role': _selectedRole.toLowerCase()},
+        data: {
+          'full_name': fullName,
+          'role': _selectedRole.toLowerCase(),
+          'department': department,
+          'batch': batch,
+        },
       );
       if (!mounted) {
         return;
@@ -232,10 +257,27 @@ class _SignUpPageState extends State<SignUpPage> {
               AuthTextField(
                 controller: _emailController,
                 label: 'Email',
-                hint: 'you@example.com',
+                hint: 'you@baust.edu.bd',
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.alternate_email_rounded,
+              ),
+              const SizedBox(height: 14),
+              AuthTextField(
+                controller: _departmentController,
+                label: 'Department',
+                hint: 'CSE, EEE, BBA...',
+                textInputAction: TextInputAction.next,
+                prefixIcon: Icons.apartment_rounded,
+              ),
+              const SizedBox(height: 14),
+              AuthTextField(
+                controller: _batchController,
+                label: 'Batch',
+                hint: 'e.g. 2019',
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                prefixIcon: Icons.numbers_rounded,
               ),
               const SizedBox(height: 14),
               AuthTextField(
