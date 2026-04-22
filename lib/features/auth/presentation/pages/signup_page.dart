@@ -13,8 +13,6 @@ class SignUpPage extends StatefulWidget {
 }
 
 class _SignUpPageState extends State<SignUpPage> {
-  static const String _universityDomain = '@baust.edu.bd';
-
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _departmentController = TextEditingController();
@@ -60,10 +58,6 @@ class _SignUpPageState extends State<SignUpPage> {
     }
     if (email.isEmpty) {
       _showMessage('Please enter your email.');
-      return;
-    }
-    if (!email.endsWith(_universityDomain)) {
-      _showMessage('Use your university email ($_universityDomain).');
       return;
     }
     if (department.length < 2) {
@@ -257,7 +251,7 @@ class _SignUpPageState extends State<SignUpPage> {
               AuthTextField(
                 controller: _emailController,
                 label: 'Email',
-                hint: 'you@baust.edu.bd',
+                hint: 'you@example.com',
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.alternate_email_rounded,
