@@ -4,7 +4,6 @@ import 'package:connect_b/core/services/navigation_service.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_backdrop.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -51,61 +50,16 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => _isLoading = true);
     try {
-      await Supabase.instance.client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      await Future<void>.delayed(const Duration(milliseconds: 450));
       if (!mounted) {
         return;
       }
+      _showMessage('UI demo mode: signed in locally.');
       NavigationService.instance.pushReplacementNamed(AppRoutes.home);
-    } on AuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      if (error.message.toLowerCase().contains('email not confirmed')) {
-        await _resendVerification();
-        return;
-      }
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage('Something went wrong. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
-    }
-  }
-
-  Future<void> _resendVerification() async {
-    final email = _emailController.text.trim().toLowerCase();
-    if (email.isEmpty) {
-      _showMessage('Enter your email first.');
-      return;
-    }
-
-    try {
-      await Supabase.instance.client.auth.resend(
-        email: email,
-        type: OtpType.signup,
-      );
-      if (!mounted) {
-        return;
-      }
-      _showMessage('Verification email sent. Please check your inbox.');
-    } on AuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage('Unable to send email right now. Please try again.');
     }
   }
 

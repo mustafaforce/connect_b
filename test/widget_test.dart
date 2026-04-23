@@ -5,7 +5,7 @@ import 'package:connect_b/main.dart';
 
 void main() {
   testWidgets('App renders', (WidgetTester tester) async {
-    await tester.pumpWidget(const ConnectBApp(hasSession: false));
+    await tester.pumpWidget(const ConnectBApp());
     expect(find.byType(MaterialApp), findsOneWidget);
   });
 }

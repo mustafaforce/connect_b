@@ -3,7 +3,6 @@ import 'package:connect_b/core/services/navigation_service.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_backdrop.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -79,33 +78,12 @@ class _SignUpPageState extends State<SignUpPage> {
 
     setState(() => _isLoading = true);
     try {
-      await Supabase.instance.client.auth.signUp(
-        email: email,
-        password: password,
-        data: {
-          'full_name': fullName,
-          'role': _selectedRole.toLowerCase(),
-          'department': department,
-          'batch': batch,
-        },
-      );
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       if (!mounted) {
         return;
       }
-      _showMessage(
-        'Account created. Please verify your email from the magic link.',
-      );
+      _showMessage('UI demo mode: account created locally.');
       NavigationService.instance.pop();
-    } on AuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage('Something went wrong. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -352,7 +330,7 @@ class _SignUpPageState extends State<SignUpPage> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'After sign up, verify your email from the Supabase magic link.',
+                  'UI demo mode active. Backend sign up disabled for now.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.deepBlue,
                     fontWeight: FontWeight.w600,

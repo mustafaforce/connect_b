@@ -8,8 +8,6 @@ import 'package:connect_b/features/home/data/models/announcement_item.dart';
 import 'package:connect_b/features/home/data/models/job_post.dart';
 import 'package:connect_b/features/home/data/mvp_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -24,19 +22,10 @@ class _HomePageState extends State<HomePage> {
   int _selectedIndex = 0;
   int _refreshSeed = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    final currentUser = Supabase.instance.client.auth.currentUser;
-    if (currentUser == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        NavigationService.instance.pushReplacementNamed(AppRoutes.login);
-      });
-    }
-  }
-
   Future<void> _signOut() async {
-    await Supabase.instance.client.auth.signOut();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('UI demo mode: signed out locally.')),
+    );
     if (!mounted) {
       return;
     }
@@ -45,18 +34,19 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openProfileEditor() async {
     try {
-      final updated = await Navigator.of(
+      await Navigator.of(
         context,
-      ).pushNamed<bool>(AppRoutes.profileEdit);
-      if (updated == true && mounted) {
+      ).pushNamed<void>(AppRoutes.profileEdit);
+      if (mounted) {
         setState(() => _refreshSeed++);
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Profile editor nav error: $e');
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open profile editor.')),
+        SnackBar(content: Text('Could not open profile editor. $e')),
       );
     }
   }
@@ -543,22 +533,7 @@ class _JobsTabState extends State<_JobsTab> {
   }
 
   Future<void> _openApplyLink(JobPost job) async {
-    final rawUrl = job.applicationUrl?.trim();
-    if (rawUrl == null || rawUrl.isEmpty) {
-      _showMessage('No application link for this job.');
-      return;
-    }
-
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null) {
-      _showMessage('Invalid application link.');
-      return;
-    }
-
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!launched && mounted) {
-      _showMessage('Could not open application link.');
-    }
+    _showMessage('UI demo mode: apply flow opened for "${job.title}".');
   }
 
   Future<void> _toggleSave(JobPost job) async {
@@ -723,7 +698,7 @@ class _HeroCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Beginner MVP running with live Supabase data.',
+            'UI demo mode running with local mock data.',
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
