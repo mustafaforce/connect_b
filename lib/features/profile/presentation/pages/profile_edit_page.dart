@@ -44,20 +44,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _loadProfile() async {
     try {
       final profile = await _repository.fetchCurrentUserProfile();
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       _fillFromProfile(profile);
-      setState(() {
-        _loading = false;
-      });
+      setState(() => _loading = false);
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _loading = false;
-      });
+      if (!mounted) return;
+      setState(() => _loading = false);
       _showMessage('Could not load profile.');
     }
   }
@@ -75,9 +67,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _save() async {
     final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) {
-      return;
-    }
+    if (!isValid) return;
     setState(() => _saving = true);
     try {
       await _repository.updateCurrentUserProfile(
@@ -88,27 +78,21 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         country: _countryController.text,
         expertise: _expertiseController.text,
       );
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       _showMessage('Profile updated.');
       Navigator.of(context).pop(true);
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       _showMessage('Could not update profile.');
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -126,7 +110,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.softMint.withValues(alpha: 0.8),
+                        color: AppColors.snow,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -202,13 +186,16 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     maxLines: 3,
                   ),
                   const SizedBox(height: 18),
-                  ElevatedButton(
+                  FilledButton(
                     onPressed: _saving ? null : _save,
                     child: _saving
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.pureWhite,
+                            ),
                           )
                         : const Text('Save Profile'),
                   ),
@@ -220,9 +207,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 }
 
 String _capitalized(String value) {
-  if (value.isEmpty) {
-    return value;
-  }
+  if (value.isEmpty) return value;
   return '${value[0].toUpperCase()}${value.substring(1)}';
 }
 
@@ -250,7 +235,11 @@ class _ProfileField extends StatelessWidget {
       validator: validator,
       keyboardType: keyboardType,
       maxLines: maxLines,
-      decoration: InputDecoration(labelText: label, hintText: hint),
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connect_b/app/router/app_router.dart';
 import 'package:connect_b/app/theme/app_theme.dart';
 import 'package:connect_b/core/services/navigation_service.dart';
+import 'package:connect_b/features/admin/presentation/pages/admin_dashboard_page.dart';
 import 'package:connect_b/features/home/data/models/alumni_profile.dart';
 import 'package:connect_b/features/home/data/models/announcement_item.dart';
 import 'package:connect_b/features/home/data/models/job_post.dart';
@@ -19,10 +20,15 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const _tabTitles = ['Home', 'Directory', 'Jobs', 'Announcements'];
   final MvpRepository _repository = MvpRepository();
   int _selectedIndex = 0;
   int _refreshSeed = 0;
+  bool? _isAdmin;
+
+  static const _baseTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements'];
+  static const _adminTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements', 'Manage'];
+
+  List<String> get _tabTitles => _isAdmin == true ? _adminTabTitles : _baseTabTitles;
 
   @override
   void initState() {
@@ -32,29 +38,32 @@ class _HomePageState extends State<HomePage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         NavigationService.instance.pushReplacementNamed(AppRoutes.login);
       });
+      return;
     }
+    _loadRole();
+  }
+
+  Future<void> _loadRole() async {
+    final role = await _repository.fetchCurrentUserRole();
+    if (mounted) setState(() => _isAdmin = role == 'admin');
   }
 
   Future<void> _signOut() async {
     await Supabase.instance.client.auth.signOut();
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     NavigationService.instance.pushReplacementNamed(AppRoutes.login);
   }
 
   Future<void> _openProfileEditor() async {
     try {
-      final updated = await Navigator.of(
-        context,
-      ).pushNamed<bool>(AppRoutes.profileEdit);
+      final updated = await Navigator.of(context).pushNamed<bool>(
+        AppRoutes.profileEdit,
+      );
       if (updated == true && mounted) {
         setState(() => _refreshSeed++);
       }
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open profile editor.')),
       );
@@ -88,16 +97,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [AppColors.softMint.withValues(alpha: 0.42), Colors.white],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: SafeArea(child: isDesktop ? _desktopLayout() : _tabBody()),
-      ),
+      body: SafeArea(child: isDesktop ? _desktopLayout() : _tabBody()),
       bottomNavigationBar: isDesktop
           ? null
           : NavigationBar(
@@ -105,27 +105,33 @@ class _HomePageState extends State<HomePage> {
               onDestinationSelected: (index) {
                 setState(() => _selectedIndex = index);
               },
-              destinations: const [
-                NavigationDestination(
+              destinations: [
+                const NavigationDestination(
                   icon: Icon(Icons.home_outlined),
                   selectedIcon: Icon(Icons.home),
                   label: 'Home',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.group_outlined),
                   selectedIcon: Icon(Icons.group),
                   label: 'Directory',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.work_outline),
                   selectedIcon: Icon(Icons.work),
                   label: 'Jobs',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.campaign_outlined),
                   selectedIcon: Icon(Icons.campaign),
                   label: 'Notice',
                 ),
+                if (_isAdmin == true)
+                  const NavigationDestination(
+                    icon: Icon(Icons.admin_panel_settings_outlined),
+                    selectedIcon: Icon(Icons.admin_panel_settings),
+                    label: 'Manage',
+                  ),
               ],
             ),
     );
@@ -140,27 +146,33 @@ class _HomePageState extends State<HomePage> {
             setState(() => _selectedIndex = index);
           },
           labelType: NavigationRailLabelType.all,
-          destinations: const [
-            NavigationRailDestination(
+          destinations: [
+            const NavigationRailDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home),
               label: Text('Home'),
             ),
-            NavigationRailDestination(
+            const NavigationRailDestination(
               icon: Icon(Icons.group_outlined),
               selectedIcon: Icon(Icons.group),
               label: Text('Directory'),
             ),
-            NavigationRailDestination(
+            const NavigationRailDestination(
               icon: Icon(Icons.work_outline),
               selectedIcon: Icon(Icons.work),
               label: Text('Jobs'),
             ),
-            NavigationRailDestination(
+            const NavigationRailDestination(
               icon: Icon(Icons.campaign_outlined),
               selectedIcon: Icon(Icons.campaign),
               label: Text('Notice'),
             ),
+            if (_isAdmin == true)
+              const NavigationRailDestination(
+                icon: Icon(Icons.admin_panel_settings_outlined),
+                selectedIcon: Icon(Icons.admin_panel_settings),
+                label: Text('Manage'),
+              ),
           ],
         ),
         const VerticalDivider(width: 1),
@@ -179,6 +191,7 @@ class _HomePageState extends State<HomePage> {
           _DirectoryTab(repository: _repository, refreshSeed: _refreshSeed),
           _JobsTab(repository: _repository, refreshSeed: _refreshSeed),
           _AnnouncementsTab(repository: _repository, refreshSeed: _refreshSeed),
+          if (_isAdmin == true) const AdminDashboardPage(),
         ],
       ),
     );
@@ -220,7 +233,12 @@ class _HomeOverviewTabState extends State<_HomeOverviewTab> {
       widget.repository.fetchAnnouncements(limit: 3),
     ]);
 
-    final counts = results[1] as ({int alumni, int jobs, int announcements});
+    final counts = results[1] as ({
+      int totalUsers,
+      int alumni,
+      int jobs,
+      int announcements,
+    });
     return _OverviewData(
       userName: results[0] as String?,
       alumniCount: counts.alumni,
@@ -331,9 +349,7 @@ class _DirectoryTabState extends State<_DirectoryTab> {
   void _onSearchChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 320), () {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         _query = value.trim();
         _future = _load(query: _query);
@@ -380,11 +396,11 @@ class _DirectoryTabState extends State<_DirectoryTab> {
           onChanged: _onSearchChanged,
           decoration: InputDecoration(
             hintText: 'Search by name or department',
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: const Icon(Icons.search, color: AppColors.stone),
             suffixIcon: _query.isEmpty
                 ? null
                 : IconButton(
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(Icons.clear, color: AppColors.stone),
                     onPressed: () {
                       _searchController.clear();
                       setState(() {
@@ -424,7 +440,7 @@ class _DirectoryTabState extends State<_DirectoryTab> {
                 ),
                 TextButton.icon(
                   onPressed: _clearFilters,
-                  icon: const Icon(Icons.filter_alt_off_outlined),
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
                   label: const Text('Clear'),
                 ),
               ],
@@ -460,17 +476,23 @@ class _DirectoryTabState extends State<_DirectoryTab> {
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: AppColors.deepBlue,
+                        backgroundColor: AppColors.lightGray,
                         child: Text(
                           _initialOf(alumni.fullName),
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
+                            color: AppColors.nearBlack,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
-                      title: Text(alumni.fullName),
-                      subtitle: Text(alumni.subtitle),
+                      title: Text(
+                        alumni.fullName,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      subtitle: Text(
+                        alumni.subtitle,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   );
                 },
@@ -523,18 +545,14 @@ class _JobsTabState extends State<_JobsTab> {
         widget.repository.fetchJobs(limit: 100),
         widget.repository.fetchSavedJobIds(),
       ]);
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         _jobs = results[0] as List<JobPost>;
         _savedJobIds = results[1] as Set<int>;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = 'Could not load jobs.';
@@ -577,14 +595,10 @@ class _JobsTabState extends State<_JobsTab> {
       } else {
         await widget.repository.saveJob(job.id);
       }
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       _showMessage(isSaved ? 'Removed from saved.' : 'Saved.');
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         if (isSaved) {
           _savedJobIds = {..._savedJobIds, job.id};
@@ -597,9 +611,9 @@ class _JobsTabState extends State<_JobsTab> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -704,29 +718,22 @@ class _HeroCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [AppColors.navy, AppColors.deepBlue, AppColors.primaryGreen],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightGray),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Welcome ${name?.trim().isNotEmpty == true ? name : 'to BAUST Connect'}',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-            ),
+            'Welcome${name?.trim().isNotEmpty == true ? ' $name' : ''}',
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
           Text(
-            'Beginner MVP running with live Supabase data.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+            'MVP running with live Supabase data.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.stone,
+            ),
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -769,12 +776,22 @@ class _JobTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        leading: const CircleAvatar(
-          backgroundColor: AppColors.softMint,
-          child: Icon(Icons.work_outline, color: AppColors.deepBlue),
+        leading: CircleAvatar(
+          backgroundColor: AppColors.snow,
+          child: const Icon(
+            Icons.work_outline,
+            color: AppColors.stone,
+            size: 20,
+          ),
         ),
-        title: Text(job.title),
-        subtitle: Text(subtitleParts.join(' • ')),
+        title: Text(
+          job.title,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        subtitle: Text(
+          subtitleParts.join(' • '),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         trailing: onApply == null && onToggleSave == null
             ? null
             : Row(
@@ -819,12 +836,22 @@ class _AnnouncementTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        leading: const CircleAvatar(
-          backgroundColor: AppColors.softMint,
-          child: Icon(Icons.campaign_outlined, color: AppColors.deepBlue),
+        leading: CircleAvatar(
+          backgroundColor: AppColors.snow,
+          child: const Icon(
+            Icons.campaign_outlined,
+            color: AppColors.stone,
+            size: 20,
+          ),
         ),
-        title: Text(item.title),
-        subtitle: Text(subtitleParts.join(' • ')),
+        title: Text(
+          item.title,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        subtitle: Text(
+          subtitleParts.join(' • '),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ),
     );
   }
@@ -839,9 +866,7 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: Theme.of(
-        context,
-      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      style: Theme.of(context).textTheme.titleLarge,
     );
   }
 }
@@ -875,9 +900,15 @@ class _FilterDropdown extends StatelessWidget {
           ),
         ),
         items: [
-          const DropdownMenuItem<String>(value: null, child: Text('All')),
+          const DropdownMenuItem<String>(
+            value: null,
+            child: Text('All', style: TextStyle(color: AppColors.stone)),
+          ),
           ...items.map(
-            (item) => DropdownMenuItem<String>(value: item, child: Text(item)),
+            (item) => DropdownMenuItem<String>(
+              value: item,
+              child: Text(item),
+            ),
           ),
         ],
         onChanged: onChanged,
@@ -894,13 +925,14 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
           message,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: AppColors.stone,
+          ),
         ),
       ),
     );
@@ -917,9 +949,9 @@ class _ErrorState extends StatelessWidget {
     return Center(
       child: Text(
         message,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(color: AppColors.accentRed),
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          color: AppColors.stone,
+        ),
       ),
     );
   }
@@ -936,8 +968,8 @@ class _StatChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: Colors.white.withValues(alpha: 0.17),
+        borderRadius: BorderRadius.circular(9999),
+        color: AppColors.snow,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -945,12 +977,15 @@ class _StatChip extends StatelessWidget {
           Text(
             value,
             style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
+              color: AppColors.pureBlack,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Colors.white)),
+          Text(
+            label,
+            style: const TextStyle(color: AppColors.stone),
+          ),
         ],
       ),
     );
@@ -977,26 +1012,14 @@ class _OverviewData {
 
 String _initialOf(String fullName) {
   final trimmed = fullName.trim();
-  if (trimmed.isEmpty) {
-    return '?';
-  }
+  if (trimmed.isEmpty) return '?';
   return trimmed[0].toUpperCase();
 }
 
 String _formatDate(DateTime date) {
   const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
   final local = date.toLocal();
   return '${local.day} ${months[local.month - 1]} ${local.year}';

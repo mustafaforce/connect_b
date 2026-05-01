@@ -1,3 +1,6 @@
+import 'package:connect_b/features/admin/presentation/pages/admin_dashboard_page.dart';
+import 'package:connect_b/features/admin/presentation/pages/create_announcement_page.dart';
+import 'package:connect_b/features/admin/presentation/pages/create_job_page.dart';
 import 'package:connect_b/features/auth/presentation/pages/login_page.dart';
 import 'package:connect_b/features/auth/presentation/pages/signup_page.dart';
 import 'package:connect_b/features/home/presentation/pages/home_page.dart';
@@ -11,6 +14,9 @@ class AppRoutes {
   static const String signUp = '/signup';
   static const String home = '/home';
   static const String profileEdit = '/profile/edit';
+  static const String adminDashboard = '/admin';
+  static const String adminCreateAnnouncement = '/admin/announcement/edit';
+  static const String adminCreateJob = '/admin/job/edit';
 }
 
 class AppRouter {
@@ -34,8 +40,23 @@ class AppRouter {
           settings: settings,
         );
       case AppRoutes.profileEdit:
-        return MaterialPageRoute<void>(
+        return MaterialPageRoute<bool?>(
           builder: (_) => const ProfileEditPage(),
+          settings: settings,
+        );
+      case AppRoutes.adminDashboard:
+        return MaterialPageRoute<void>(
+          builder: (_) => const AdminDashboardPage(),
+          settings: settings,
+        );
+      case AppRoutes.adminCreateAnnouncement:
+        return MaterialPageRoute<bool?>(
+          builder: (_) => const CreateAnnouncementPage(),
+          settings: settings,
+        );
+      case AppRoutes.adminCreateJob:
+        return MaterialPageRoute<bool?>(
+          builder: (_) => const CreateJobPage(),
           settings: settings,
         );
       default:

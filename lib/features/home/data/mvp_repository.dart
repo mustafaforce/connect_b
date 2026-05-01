@@ -18,22 +18,35 @@ class MvpRepository {
     return user.id;
   }
 
+  // ── Auth / Role ──────────────────────────────────────────────
+
+  Future<String?> fetchCurrentUserRole() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+    final profile = await _client
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+    return profile?['role']?.toString();
+  }
+
   Future<String?> fetchCurrentUserName() async {
     final user = _client.auth.currentUser;
-    if (user == null) {
-      return null;
-    }
-
+    if (user == null) return null;
     final profile = await _client
         .from('profiles')
         .select('full_name')
         .eq('id', user.id)
         .maybeSingle();
-
     return profile?['full_name']?.toString();
   }
 
-  Future<({int alumni, int jobs, int announcements})> fetchCounts() async {
+  // ── Stats ────────────────────────────────────────────────────
+
+  Future<({int totalUsers, int alumni, int jobs, int announcements})>
+      fetchCounts() async {
+    final totalUsers = await _client.from('profiles').count();
     final alumniCount = await _client
         .from('profiles')
         .count()
@@ -42,11 +55,14 @@ class MvpRepository {
     final announcementCount = await _client.from('announcements').count();
 
     return (
+      totalUsers: totalUsers,
       alumni: alumniCount,
       jobs: jobsCount,
       announcements: announcementCount,
     );
   }
+
+  // ── Alumni Directory ─────────────────────────────────────────
 
   Future<List<AlumniProfile>> fetchAlumni({
     String query = '',
@@ -99,27 +115,19 @@ class MvpRepository {
       final batch = map['batch']?.toString().trim();
       final company = map['company']?.toString().trim();
       final country = map['country']?.toString().trim();
-      if (batch != null && batch.isNotEmpty) {
-        batches.add(batch);
-      }
-      if (company != null && company.isNotEmpty) {
-        companies.add(company);
-      }
-      if (country != null && country.isNotEmpty) {
-        countries.add(country);
-      }
+      if (batch != null && batch.isNotEmpty) batches.add(batch);
+      if (company != null && company.isNotEmpty) companies.add(company);
+      if (country != null && country.isNotEmpty) countries.add(country);
     }
 
-    final sortedBatches = batches.toList()..sort();
-    final sortedCompanies = companies.toList()..sort();
-    final sortedCountries = countries.toList()..sort();
-
     return DirectoryFilterOptions(
-      batches: sortedBatches,
-      companies: sortedCompanies,
-      countries: sortedCountries,
+      batches: batches.toList()..sort(),
+      companies: companies.toList()..sort(),
+      countries: countries.toList()..sort(),
     );
   }
+
+  // ── Jobs ─────────────────────────────────────────────────────
 
   Future<List<JobPost>> fetchJobs({int limit = 40}) async {
     final response = await _client
@@ -165,6 +173,98 @@ class MvpRepository {
         .eq('job_id', jobId);
   }
 
+  // ── Announcements (read) ─────────────────────────────────────
+
+  Future<List<AnnouncementItem>> fetchAnnouncements({int limit = 40}) async {
+    final response = await _client
+        .from('announcements')
+        .select('id, title, details, event_location, event_date, created_at')
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    return (response as List<dynamic>)
+        .map((item) => AnnouncementItem.fromMap(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  // ── Jobs (admin CRUD) ────────────────────────────────────────
+
+  Future<void> createJob({
+    required String title,
+    required String company,
+    String? location,
+    DateTime? deadline,
+    String? applicationUrl,
+  }) async {
+    await _client.from('jobs').insert({
+      'title': title.trim(),
+      'company': company.trim(),
+      'location': _toNullable(location),
+      'deadline': deadline?.toIso8601String().split('T').first,
+      'application_url': _toNullable(applicationUrl),
+      'posted_by': _currentUserId,
+    });
+  }
+
+  Future<void> updateJob({
+    required int id,
+    required String title,
+    required String company,
+    String? location,
+    DateTime? deadline,
+    String? applicationUrl,
+  }) async {
+    await _client.from('jobs').update({
+      'title': title.trim(),
+      'company': company.trim(),
+      'location': _toNullable(location),
+      'deadline': deadline?.toIso8601String().split('T').first,
+      'application_url': _toNullable(applicationUrl),
+    }).eq('id', id);
+  }
+
+  Future<void> deleteJob(int id) async {
+    await _client.from('jobs').delete().eq('id', id);
+  }
+
+  // ── Announcements (admin CRUD) ───────────────────────────────
+
+  Future<void> createAnnouncement({
+    required String title,
+    required String details,
+    String? eventLocation,
+    DateTime? eventDate,
+  }) async {
+    await _client.from('announcements').insert({
+      'title': title.trim(),
+      'details': details.trim(),
+      'event_location': _toNullable(eventLocation),
+      'event_date': eventDate?.toIso8601String().split('T').first,
+      'created_by': _currentUserId,
+    });
+  }
+
+  Future<void> updateAnnouncement({
+    required int id,
+    required String title,
+    required String details,
+    String? eventLocation,
+    DateTime? eventDate,
+  }) async {
+    await _client.from('announcements').update({
+      'title': title.trim(),
+      'details': details.trim(),
+      'event_location': _toNullable(eventLocation),
+      'event_date': eventDate?.toIso8601String().split('T').first,
+    }).eq('id', id);
+  }
+
+  Future<void> deleteAnnouncement(int id) async {
+    await _client.from('announcements').delete().eq('id', id);
+  }
+
+  // ── Profile / User Management ────────────────────────────────
+
   Future<AppProfile> fetchCurrentUserProfile() async {
     final profile = await _client
         .from('profiles')
@@ -198,17 +298,22 @@ class MvpRepository {
         .eq('id', _currentUserId);
   }
 
-  Future<List<AnnouncementItem>> fetchAnnouncements({int limit = 40}) async {
+  // ── All Profiles (admin) ─────────────────────────────────────
+
+  Future<List<AppProfile>> fetchAllProfiles() async {
     final response = await _client
-        .from('announcements')
-        .select('id, title, details, event_location, event_date, created_at')
-        .order('created_at', ascending: false)
-        .limit(limit);
+        .from('profiles')
+        .select(
+          'id, email, full_name, role, department, batch, company, country, expertise, avatar_url',
+        )
+        .order('created_at', ascending: false);
 
     return (response as List<dynamic>)
-        .map((item) => AnnouncementItem.fromMap(item as Map<String, dynamic>))
+        .map((item) => AppProfile.fromMap(item as Map<String, dynamic>))
         .toList();
   }
+
+  // ── Helpers ──────────────────────────────────────────────────
 
   String _safePattern(String input) {
     return input
@@ -221,9 +326,7 @@ class MvpRepository {
 
   String? _toNullable(String? value) {
     final cleaned = value?.trim();
-    if (cleaned == null || cleaned.isEmpty) {
-      return null;
-    }
+    if (cleaned == null || cleaned.isEmpty) return null;
     return cleaned;
   }
 }

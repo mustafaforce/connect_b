@@ -41,9 +41,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
       children: [
         Text(
           widget.label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.labelLarge,
         ),
         const SizedBox(height: 8),
         TextField(
@@ -51,13 +49,14 @@ class _AuthTextFieldState extends State<AuthTextField> {
           keyboardType: widget.keyboardType,
           obscureText: _isObscured,
           textInputAction: widget.textInputAction,
+          style: Theme.of(context).textTheme.bodyMedium,
           decoration: InputDecoration(
             hintText: widget.hint,
             prefixIcon: widget.prefixIcon == null
                 ? null
                 : Icon(
                     widget.prefixIcon,
-                    color: AppColors.deepBlue.withValues(alpha: 0.72),
+                    color: AppColors.stone,
                     size: 20,
                   ),
             suffixIcon: widget.obscureText
@@ -65,6 +64,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
                     icon: Icon(
                       _isObscured ? Icons.visibility_off : Icons.visibility,
                       size: 20,
+                      color: AppColors.stone,
                     ),
                     onPressed: () {
                       setState(() {
