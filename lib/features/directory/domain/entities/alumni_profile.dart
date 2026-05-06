@@ -30,10 +30,7 @@ class AlumniProfile {
       if (company != null && company!.trim().isNotEmpty) company!,
       if (country != null && country!.trim().isNotEmpty) country!,
     ];
-    if (parts.isEmpty) {
-      return email;
-    }
-    return parts.join(' • ');
+    return parts.isEmpty ? email : parts.join(' • ');
   }
 
   factory AlumniProfile.fromMap(Map<String, dynamic> map) {
@@ -50,4 +47,16 @@ class AlumniProfile {
       avatarUrl: map['avatar_url']?.toString(),
     );
   }
+}
+
+class DirectoryFilterOptions {
+  const DirectoryFilterOptions({
+    required this.batches,
+    required this.companies,
+    required this.countries,
+  });
+
+  final List<String> batches;
+  final List<String> companies;
+  final List<String> countries;
 }

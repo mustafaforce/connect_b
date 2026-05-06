@@ -1,29 +1,22 @@
-import 'dart:async';
-
 import 'package:connect_b/app/theme/app_theme.dart';
-import 'package:connect_b/features/chat/data/models/message.dart';
-import 'package:connect_b/features/home/data/mvp_repository.dart';
+import 'package:connect_b/features/chat/domain/entities/message.dart';
+import 'package:connect_b/features/chat/presentation/providers/chat_provider.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:connect_b/core/providers/providers.dart';
 
-class ConversationPage extends StatefulWidget {
+class ConversationPage extends ConsumerStatefulWidget {
   const ConversationPage({super.key});
 
   @override
-  State<ConversationPage> createState() => _ConversationPageState();
+  ConsumerState<ConversationPage> createState() => _ConversationPageState();
 }
 
-class _ConversationPageState extends State<ConversationPage> {
-  final _repo = MvpRepository();
+class _ConversationPageState extends ConsumerState<ConversationPage> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
-  final _client = Supabase.instance.client;
-
   ChatPartner? _partner;
-  String _currentUserId = '';
-  List<Message> _messages = const [];
-  bool _loading = true;
-  RealtimeChannel? _channel;
+  String _userId = '';
 
   @override
   void didChangeDependencies() {
@@ -31,65 +24,21 @@ class _ConversationPageState extends State<ConversationPage> {
     final arg = ModalRoute.of(context)?.settings.arguments;
     if (arg is ChatPartner && _partner == null) {
       _partner = arg;
-      _currentUserId = _client.auth.currentUser?.id ?? '';
-      _loadMessages();
-      _subscribeRealtime();
+      _userId = ref.read(supabaseClientProvider).auth.currentUser?.id ?? '';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(messagesProvider.notifier).init(_userId, arg.id);
+      });
     }
   }
 
   @override
   void dispose() {
-    _channel?.unsubscribe();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadMessages() async {
-    if (_partner == null) return;
-    try {
-      final messages = await _repo.fetchMessages(partnerId: _partner!.id);
-      if (!mounted) return;
-      setState(() {
-        _messages = messages;
-        _loading = false;
-      });
-      _scrollToBottom();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-    }
-  }
-
-  void _subscribeRealtime() {
-    if (_partner == null || _currentUserId.isEmpty) return;
-
-    _channel = _client.channel('chat_${_partner!.id}_$_currentUserId');
-    _channel!.onPostgresChanges(
-      event: PostgresChangeEvent.insert,
-      schema: 'public',
-      table: 'messages',
-      callback: (payload) {
-        final data = payload.newRecord;
-        if (data['sender_id'] == _partner!.id ||
-            data['sender_id'] == _currentUserId) {
-          final msg = Message(
-            id: (data['id'] as num).toInt(),
-            senderId: data['sender_id'] as String,
-            receiverId: data['receiver_id'] as String,
-            content: data['content'] as String,
-            createdAt: DateTime.parse(data['created_at'] as String),
-          );
-          if (mounted) {
-            setState(() => _messages = [..._messages, msg]);
-            _scrollToBottom();
-          }
-        }
-      },
-    ).subscribe();
-  }
-
-  void _scrollToBottom() {
+  void _scrollBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -101,129 +50,79 @@ class _ConversationPageState extends State<ConversationPage> {
     });
   }
 
-  Future<void> _sendMessage() async {
-    final content = _messageController.text.trim();
-    if (content.isEmpty || _partner == null) return;
-
+  Future<void> _send() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _partner == null) return;
     _messageController.clear();
 
-    try {
-      await _repo.sendMessage(
-        receiverId: _partner!.id,
-        content: content,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not send message.')),
-      );
+    final ok = await ref.read(messagesProvider.notifier).send(text);
+    if (ok) _scrollBottom();
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not send message.')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(messagesProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: AppColors.lightGray,
-              radius: 16,
-              child: Text(
-                _initial(_partner?.fullName ?? '?'),
-                style: const TextStyle(
-                  color: AppColors.nearBlack,
-                  fontWeight: FontWeight.w500,
-                  fontSize: 14,
-                ),
-              ),
+            CircleAvatar(backgroundColor: AppColors.lightGray, radius: 16,
+              child: Text(_init(_partner?.fullName ?? '?'), style: const TextStyle(color: AppColors.nearBlack, fontWeight: FontWeight.w500, fontSize: 14)),
             ),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _partner?.fullName ?? 'Chat',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  _partner?.email ?? '',
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ],
-            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_partner?.fullName ?? 'Chat', style: Theme.of(context).textTheme.titleMedium),
+              Text(_partner?.email ?? '', style: Theme.of(context).textTheme.labelSmall),
+            ]),
           ],
         ),
       ),
-      body: _loading
+      body: state.loading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Expanded(
-                  child: _messages.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No messages yet.\nSay hello!',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: AppColors.stone),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          itemCount: _messages.length,
-                          itemBuilder: (context, index) =>
-                              _buildBubble(_messages[index]),
-                        ),
-                ),
-                _buildInput(),
-              ],
-            ),
+          : Column(children: [
+              Expanded(
+                child: state.messages.isEmpty
+                    ? Center(child: Text('No messages yet.\nSay hello!', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.stone)))
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        itemCount: state.messages.length,
+                        itemBuilder: (_, i) => _bubble(state.messages[i]),
+                      ),
+              ),
+              _buildInput(),
+            ]),
     );
   }
 
-  Widget _buildBubble(Message msg) {
-    final isMine = msg.senderId == _currentUserId;
-
+  Widget _bubble(Message msg) {
+    final mine = msg.senderId == _userId;
     return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.72,
-        ),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isMine ? AppColors.lightGray : AppColors.snow,
+          color: mine ? AppColors.lightGray : AppColors.snow,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(12),
             topRight: const Radius.circular(12),
-            bottomLeft: isMine
-                ? const Radius.circular(12)
-                : Radius.zero,
-            bottomRight: isMine
-                ? Radius.zero
-                : const Radius.circular(12),
+            bottomLeft: mine ? const Radius.circular(12) : Radius.zero,
+            bottomRight: mine ? Radius.zero : const Radius.circular(12),
           ),
           border: Border.all(color: AppColors.lightGray),
         ),
         child: Column(
-          crossAxisAlignment:
-              isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            Text(
-              msg.content,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text(msg.content, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 4),
-            Text(
-              _formatTime(msg.createdAt),
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
+            Text(_time(msg.createdAt), style: Theme.of(context).textTheme.labelSmall),
           ],
         ),
       ),
@@ -233,9 +132,7 @@ class _ConversationPageState extends State<ConversationPage> {
   Widget _buildInput() {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.lightGray)),
-      ),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.lightGray))),
       child: Row(
         children: [
           Expanded(
@@ -243,13 +140,10 @@ class _ConversationPageState extends State<ConversationPage> {
               controller: _messageController,
               style: Theme.of(context).textTheme.bodyMedium,
               textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _sendMessage(),
-              decoration: InputDecoration(
+              onSubmitted: (_) => _send(),
+              decoration: const InputDecoration(
                 hintText: 'Type a message...',
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
+                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
             ),
           ),
@@ -257,11 +151,8 @@ class _ConversationPageState extends State<ConversationPage> {
           SizedBox(
             height: 48,
             child: FilledButton(
-              onPressed: _sendMessage,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                minimumSize: const Size(48, 48),
-              ),
+              onPressed: _send,
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16), minimumSize: const Size(48, 48)),
               child: const Icon(Icons.send_rounded, size: 20),
             ),
           ),
@@ -271,14 +162,8 @@ class _ConversationPageState extends State<ConversationPage> {
   }
 }
 
-String _initial(String fullName) {
-  final t = fullName.trim();
-  return t.isEmpty ? '?' : t[0].toUpperCase();
-}
-
-String _formatTime(DateTime dt) {
-  final local = dt.toLocal();
-  final h = local.hour.toString().padLeft(2, '0');
-  final m = local.minute.toString().padLeft(2, '0');
-  return '$h:$m';
+String _init(String n) => n.trim().isEmpty ? '?' : n.trim()[0].toUpperCase();
+String _time(DateTime dt) {
+  final d = dt.toLocal();
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }

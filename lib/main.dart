@@ -3,6 +3,7 @@ import 'package:connect_b/app/theme/app_theme.dart';
 import 'package:connect_b/core/services/navigation_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
@@ -22,8 +23,10 @@ Future<void> main() async {
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
 
   runApp(
-    ConnectBApp(
-      hasSession: Supabase.instance.client.auth.currentSession != null,
+    ProviderScope(
+      child: ConnectBApp(
+        hasSession: Supabase.instance.client.auth.currentSession != null,
+      ),
     ),
   );
 }

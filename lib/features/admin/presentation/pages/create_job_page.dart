@@ -1,17 +1,17 @@
-import 'package:connect_b/app/theme/app_theme.dart';
-import 'package:connect_b/features/home/data/models/job_post.dart';
-import 'package:connect_b/features/home/data/mvp_repository.dart';
+import 'package:connect_b/features/auth/presentation/providers/auth_provider.dart';
+import 'package:connect_b/features/jobs/domain/entities/job_post.dart';
+import 'package:connect_b/features/jobs/presentation/providers/jobs_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class CreateJobPage extends StatefulWidget {
+class CreateJobPage extends ConsumerStatefulWidget {
   const CreateJobPage({super.key});
 
   @override
-  State<CreateJobPage> createState() => _CreateJobPageState();
+  ConsumerState<CreateJobPage> createState() => _CreateJobPageState();
 }
 
-class _CreateJobPageState extends State<CreateJobPage> {
-  final _repo = MvpRepository();
+class _CreateJobPageState extends ConsumerState<CreateJobPage> {
   final _titleController = TextEditingController();
   final _companyController = TextEditingController();
   final _locationController = TextEditingController();
@@ -53,156 +53,105 @@ class _CreateJobPageState extends State<CreateJobPage> {
       initialDate: _deadline ?? DateTime.now().add(const Duration(days: 30)),
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            datePickerTheme: DatePickerThemeData(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          datePickerTheme: const DatePickerThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+        ),
+        child: child!,
+      ),
     );
     if (picked != null) setState(() => _deadline = picked);
   }
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final userId = ref.read(authProvider).user?.id;
+    if (userId == null) return;
 
     setState(() => _saving = true);
-    try {
-      if (_isEditing) {
-        await _repo.updateJob(
-          id: _editItem!.id,
-          title: _titleController.text,
-          company: _companyController.text,
-          location: _locationController.text,
-          deadline: _deadline,
-          applicationUrl: _urlController.text,
-        );
-      } else {
-        await _repo.createJob(
-          title: _titleController.text,
-          company: _companyController.text,
-          location: _locationController.text,
-          deadline: _deadline,
-          applicationUrl: _urlController.text,
-        );
-      }
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save job.')),
+    bool ok;
+    if (_isEditing) {
+      ok = await ref.read(jobsProvider.notifier).update(
+        id: _editItem!.id,
+        title: _titleController.text,
+        company: _companyController.text,
+        location: _locationController.text,
+        deadline: _deadline,
+        applicationUrl: _urlController.text,
       );
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    } else {
+      ok = await ref.read(jobsProvider.notifier).create(
+        title: _titleController.text,
+        company: _companyController.text,
+        location: _locationController.text,
+        deadline: _deadline,
+        applicationUrl: _urlController.text,
+      );
+    }
+    if (mounted) {
+      setState(() => _saving = false);
+      if (ok) {
+        Navigator.of(context).pop(true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save job.')));
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Job' : 'Create Job'),
-      ),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit Job' : 'Create Job')),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextFormField(
-              controller: _titleController,
-              style: Theme.of(context).textTheme.bodyMedium,
-              decoration: const InputDecoration(
-                labelText: 'Job Title',
-                hintText: 'Software Engineer',
-              ),
-              validator: (v) {
-                if (v == null || v.trim().length < 3) {
-                  return 'Title must be at least 3 characters.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _companyController,
-              style: Theme.of(context).textTheme.bodyMedium,
-              decoration: const InputDecoration(
-                labelText: 'Company',
-                hintText: 'Google, Meta...',
-              ),
-              validator: (v) {
-                if (v == null || v.trim().length < 2) {
-                  return 'Enter a company name.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _locationController,
-              style: Theme.of(context).textTheme.bodyMedium,
-              decoration: const InputDecoration(
-                labelText: 'Location (optional)',
-                hintText: 'Dhaka, Bangladesh',
-              ),
-            ),
-            const SizedBox(height: 14),
-            GestureDetector(
-              onTap: _pickDate,
-              child: AbsorbPointer(
-                child: TextFormField(
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: InputDecoration(
-                    labelText: 'Deadline (optional)',
-                    hintText: 'Select deadline',
-                    suffixIcon: const Icon(
-                      Icons.calendar_today,
-                      size: 18,
-                      color: AppColors.stone,
-                    ),
-                  ),
-                  controller: TextEditingController(
-                    text: _deadline != null
-                        ? '${_deadline!.day}/${_deadline!.month}/${_deadline!.year}'
-                        : '',
-                  ),
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          _field('Job Title', 'Software Engineer', _titleController, validator: (v) {
+            if (v == null || v.trim().length < 3) return 'Title must be at least 3 characters.';
+            return null;
+          }),
+          const SizedBox(height: 14),
+          _field('Company', 'Google, Meta...', _companyController, validator: (v) {
+            if (v == null || v.trim().length < 2) return 'Enter a company name.';
+            return null;
+          }),
+          const SizedBox(height: 14),
+          _field('Location (optional)', 'Dhaka, Bangladesh', _locationController),
+          const SizedBox(height: 14),
+          GestureDetector(
+            onTap: _pickDate,
+            child: AbsorbPointer(
+              child: TextFormField(
+                style: Theme.of(context).textTheme.bodyMedium,
+                decoration: const InputDecoration(
+                  labelText: 'Deadline (optional)',
+                  hintText: 'Select deadline',
+                  suffixIcon: Icon(Icons.calendar_today, size: 18, color: Color(0xFFA3A3A3)),
                 ),
+                controller: TextEditingController(text: _deadline != null ? '${_deadline!.day}/${_deadline!.month}/${_deadline!.year}' : ''),
               ),
             ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _urlController,
-              style: Theme.of(context).textTheme.bodyMedium,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Application URL (optional)',
-                hintText: 'https://...',
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.pureWhite,
-                      ),
-                    )
-                  : Text(_isEditing ? 'Update' : 'Create'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          _field('Application URL (optional)', 'https://...', _urlController, keyboardType: TextInputType.url),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFFFFF)))
+                : Text(_isEditing ? 'Update' : 'Create'),
+          ),
+        ]),
       ),
+    );
+  }
+
+  Widget _field(String label, String hint, TextEditingController c, {String? Function(String?)? validator, TextInputType? keyboardType}) {
+    return TextFormField(
+      controller: c,
+      validator: validator,
+      keyboardType: keyboardType,
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InputDecoration(labelText: label, hintText: hint),
     );
   }
 }

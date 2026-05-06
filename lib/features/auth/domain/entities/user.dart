@@ -1,5 +1,5 @@
-class AppProfile {
-  const AppProfile({
+class AppUser {
+  const AppUser({
     required this.id,
     required this.email,
     required this.fullName,
@@ -23,8 +23,33 @@ class AppProfile {
   final String? expertise;
   final String? avatarUrl;
 
-  factory AppProfile.fromMap(Map<String, dynamic> map) {
-    return AppProfile(
+  bool get isAdmin => role == 'admin';
+
+  AppUser copyWith({
+    String? fullName,
+    String? department,
+    String? batch,
+    String? company,
+    String? country,
+    String? expertise,
+    String? avatarUrl,
+  }) {
+    return AppUser(
+      id: id,
+      email: email,
+      fullName: fullName ?? this.fullName,
+      role: role,
+      department: department ?? this.department,
+      batch: batch ?? this.batch,
+      company: company ?? this.company,
+      country: country ?? this.country,
+      expertise: expertise ?? this.expertise,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+    );
+  }
+
+  factory AppUser.fromMap(Map<String, dynamic> map) {
+    return AppUser(
       id: map['id'] as String,
       email: (map['email'] ?? '').toString(),
       fullName: (map['full_name'] ?? '').toString(),

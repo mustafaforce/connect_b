@@ -1,5 +1,5 @@
-class AnnouncementItem {
-  const AnnouncementItem({
+class Announcement {
+  const Announcement({
     required this.id,
     required this.title,
     required this.details,
@@ -15,8 +15,8 @@ class AnnouncementItem {
   final DateTime? eventDate;
   final DateTime? createdAt;
 
-  factory AnnouncementItem.fromMap(Map<String, dynamic> map) {
-    return AnnouncementItem(
+  factory Announcement.fromMap(Map<String, dynamic> map) {
+    return Announcement(
       id: (map['id'] as num).toInt(),
       title: (map['title'] ?? '').toString(),
       details: (map['details'] ?? '').toString(),
@@ -27,9 +27,7 @@ class AnnouncementItem {
   }
 
   static DateTime? _parseDate(dynamic value) {
-    if (value == null) {
-      return null;
-    }
+    if (value == null) return null;
     return DateTime.tryParse(value.toString());
   }
 }

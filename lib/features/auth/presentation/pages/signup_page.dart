@@ -1,17 +1,18 @@
 import 'package:connect_b/app/theme/app_theme.dart';
 import 'package:connect_b/core/services/navigation_service.dart';
+import 'package:connect_b/features/auth/presentation/providers/auth_provider.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class SignUpPage extends StatefulWidget {
+class SignUpPage extends ConsumerStatefulWidget {
   const SignUpPage({super.key});
 
   @override
-  State<SignUpPage> createState() => _SignUpPageState();
+  ConsumerState<SignUpPage> createState() => _SignUpPageState();
 }
 
-class _SignUpPageState extends State<SignUpPage> {
+class _SignUpPageState extends ConsumerState<SignUpPage> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _departmentController = TextEditingController();
@@ -19,7 +20,6 @@ class _SignUpPageState extends State<SignUpPage> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   String _selectedRole = 'Student';
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -61,35 +61,27 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
     if (password != confirmPassword) {
-      _showMessage('Password and confirm password do not match.');
+      _showMessage('Passwords do not match.');
       return;
     }
 
-    setState(() => _isLoading = true);
-    try {
-      await Supabase.instance.client.auth.signUp(
-        email: email,
-        password: password,
-        data: {
-          'full_name': fullName,
-          'role': _selectedRole.toLowerCase(),
-          'department': department,
-          'batch': batch,
-        },
-      );
-      if (!mounted) return;
-      _showMessage(
-        'Account created. Please verify your email from the magic link.',
-      );
+    final error = await ref.read(authProvider.notifier).signUp(
+          email: email,
+          password: password,
+          fullName: fullName,
+          role: _selectedRole,
+          department: department,
+          batch: batch,
+        );
+
+    if (error != null) {
+      if (mounted) _showMessage(error);
+      return;
+    }
+
+    if (mounted) {
+      _showMessage('Account created. Check your email for verification.');
       NavigationService.instance.pop();
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('Something went wrong. Please try again.');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -101,13 +93,14 @@ class _SignUpPageState extends State<SignUpPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = ref.watch(authProvider).status == AuthStatus.loading;
     final width = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = width >= 600 ? 40.0 : 20.0;
+    final hp = width >= 600 ? 40.0 : 20.0;
 
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(horizontalPadding, 20, horizontalPadding, 28),
+          padding: EdgeInsets.fromLTRB(hp, 20, hp, 28),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 510),
@@ -115,7 +108,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 children: [
                   _topHeader(),
                   const SizedBox(height: 16),
-                  _signupCard(),
+                  _signupCard(isLoading),
                 ],
               ),
             ),
@@ -142,23 +135,21 @@ class _SignUpPageState extends State<SignUpPage> {
               borderRadius: BorderRadius.circular(9999),
               color: AppColors.lightGray,
             ),
-            child: const Icon(Icons.person_add_alt_1, color: AppColors.nearBlack),
+            child: const Icon(Icons.person_add_alt_1,
+                color: AppColors.nearBlack),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Create your profile',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Text(
-                  'Join the BAUST community in minutes.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.stone,
-                  ),
-                ),
+                Text('Create your profile',
+                    style: Theme.of(context).textTheme.titleLarge),
+                Text('Join the BAUST community in minutes.',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: AppColors.stone)),
               ],
             ),
           ),
@@ -167,7 +158,7 @@ class _SignUpPageState extends State<SignUpPage> {
     );
   }
 
-  Widget _signupCard() {
+  Widget _signupCard(bool isLoading) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -229,10 +220,7 @@ class _SignUpPageState extends State<SignUpPage> {
             prefixIcon: Icons.verified_user_outlined,
           ),
           const SizedBox(height: 16),
-          Text(
-            'Role',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
+          Text('Role', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           SegmentedButton<String>(
             showSelectedIcon: false,
@@ -249,21 +237,17 @@ class _SignUpPageState extends State<SignUpPage> {
               ),
             ],
             selected: {_selectedRole},
-            onSelectionChanged: (values) {
-              setState(() => _selectedRole = values.first);
-            },
+            onSelectionChanged: (v) => setState(() => _selectedRole = v.first),
           ),
           const SizedBox(height: 18),
           FilledButton(
-            onPressed: _isLoading ? null : _createAccount,
-            child: _isLoading
+            onPressed: isLoading ? null : _createAccount,
+            child: isLoading
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.pureWhite,
-                    ),
+                        strokeWidth: 2, color: AppColors.pureWhite),
                   )
                 : const Text('Create Account'),
           ),
@@ -271,12 +255,11 @@ class _SignUpPageState extends State<SignUpPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                'Already have an account?',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.stone,
-                ),
-              ),
+              Text('Already have an account?',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: AppColors.stone)),
               TextButton(
                 onPressed: () => NavigationService.instance.pop(),
                 child: const Text('Sign in'),

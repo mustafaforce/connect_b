@@ -1,21 +1,21 @@
 import 'package:connect_b/app/router/app_router.dart';
 import 'package:connect_b/app/theme/app_theme.dart';
 import 'package:connect_b/core/services/navigation_service.dart';
+import 'package:connect_b/features/auth/presentation/providers/auth_provider.dart';
 import 'package:connect_b/features/auth/presentation/widgets/auth_text_field.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class LoginPage extends StatefulWidget {
+class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -24,7 +24,7 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _signInWithPassword() async {
+  Future<void> _signIn() async {
     final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text;
 
@@ -37,26 +37,22 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    setState(() => _isLoading = true);
-    try {
-      await Supabase.instance.client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-      if (!mounted) return;
-      NavigationService.instance.pushReplacementNamed(AppRoutes.home);
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      if (error.message.toLowerCase().contains('email not confirmed')) {
+    final error = await ref.read(authProvider.notifier).signIn(
+      email: email,
+      password: password,
+    );
+
+    if (error != null) {
+      if (error.toLowerCase().contains('email not confirmed')) {
         await _resendVerification();
         return;
       }
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('Something went wrong. Please try again.');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) _showMessage(error);
+      return;
+    }
+
+    if (mounted) {
+      NavigationService.instance.pushReplacementNamed(AppRoutes.home);
     }
   }
 
@@ -66,20 +62,9 @@ class _LoginPageState extends State<LoginPage> {
       _showMessage('Enter your email first.');
       return;
     }
-
-    try {
-      await Supabase.instance.client.auth.resend(
-        email: email,
-        type: OtpType.signup,
-      );
-      if (!mounted) return;
-      _showMessage('Verification email sent. Please check your inbox.');
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('Unable to send email right now. Please try again.');
+    final error = await ref.read(authProvider.notifier).resendVerification(email);
+    if (mounted) {
+      _showMessage(error ?? 'Verification email sent.');
     }
   }
 
@@ -91,17 +76,18 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = ref.watch(authProvider).status == AuthStatus.loading;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 840;
 
     return Scaffold(
       body: SafeArea(
-        child: isDesktop ? _desktopLayout() : _mobileLayout(width),
+        child: isDesktop ? _desktopLayout(isLoading) : _mobileLayout(width, isLoading),
       ),
     );
   }
 
-  Widget _desktopLayout() {
+  Widget _desktopLayout(bool isLoading) {
     return Padding(
       padding: const EdgeInsets.all(28),
       child: Row(
@@ -113,7 +99,7 @@ class _LoginPageState extends State<LoginPage> {
               alignment: Alignment.center,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 470),
-                child: _authCard(),
+                child: _authCard(isLoading),
               ),
             ),
           ),
@@ -122,10 +108,10 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget _mobileLayout(double width) {
-    final horizontalPadding = width >= 600 ? 40.0 : 20.0;
+  Widget _mobileLayout(double width, bool isLoading) {
+    final hp = width >= 600 ? 40.0 : 20.0;
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(horizontalPadding, 22, horizontalPadding, 28),
+      padding: EdgeInsets.fromLTRB(hp, 22, hp, 28),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 470),
@@ -133,7 +119,7 @@ class _LoginPageState extends State<LoginPage> {
             children: [
               _identityPanel(compact: true),
               const SizedBox(height: 18),
-              _authCard(),
+              _authCard(isLoading),
             ],
           ),
         ),
@@ -150,7 +136,8 @@ class _LoginPageState extends State<LoginPage> {
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        crossAxisAlignment:
+            compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Container(
             width: compact ? 56 : 68,
@@ -159,32 +146,28 @@ class _LoginPageState extends State<LoginPage> {
               borderRadius: BorderRadius.circular(9999),
               color: AppColors.lightGray,
             ),
-            child: const Icon(
-              Icons.forum_rounded,
-              color: AppColors.nearBlack,
-              size: 34,
-            ),
+            child: const Icon(Icons.forum_rounded,
+                color: AppColors.nearBlack, size: 34),
           ),
           const SizedBox(height: 18),
-          Text(
-            'BAUST Connect',
-            textAlign: compact ? TextAlign.left : TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
+          Text('BAUST Connect',
+              textAlign: compact ? TextAlign.left : TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 10),
           Text(
             'A focused social platform for students and alumni to build real academic and career connections.',
             textAlign: compact ? TextAlign.left : TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.stone,
-            ),
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(color: AppColors.stone),
           ),
         ],
       ),
     );
   }
 
-  Widget _authCard() {
+  Widget _authCard(bool isLoading) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -200,25 +183,21 @@ class _LoginPageState extends State<LoginPage> {
               color: AppColors.lightGray,
               borderRadius: BorderRadius.circular(9999),
             ),
-            child: Text(
-              'Secure Login',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: AppColors.nearBlack,
-              ),
-            ),
+            child: Text('Secure Login',
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: AppColors.nearBlack)),
           ),
           const SizedBox(height: 14),
-          Text(
-            'Welcome back',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          Text('Welcome back',
+              style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),
-          Text(
-            'Sign in to continue your BAUST network journey.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.stone,
-            ),
-          ),
+          Text('Sign in to continue your BAUST network journey.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: AppColors.stone)),
           const SizedBox(height: 20),
           AuthTextField(
             controller: _emailController,
@@ -239,15 +218,13 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 18),
           FilledButton(
-            onPressed: _isLoading ? null : _signInWithPassword,
-            child: _isLoading
+            onPressed: isLoading ? null : _signIn,
+            child: isLoading
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.pureWhite,
-                    ),
+                        strokeWidth: 2, color: AppColors.pureWhite),
                   )
                 : const Text('Sign In'),
           ),
@@ -255,12 +232,11 @@ class _LoginPageState extends State<LoginPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                'New here?',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.stone,
-                ),
-              ),
+              Text('New here?',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: AppColors.stone)),
               TextButton(
                 onPressed: () {
                   NavigationService.instance.pushNamed(AppRoutes.signUp);
