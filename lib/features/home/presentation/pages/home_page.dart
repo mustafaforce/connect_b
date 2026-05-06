@@ -4,11 +4,13 @@ import 'package:connect_b/app/router/app_router.dart';
 import 'package:connect_b/app/theme/app_theme.dart';
 import 'package:connect_b/core/services/navigation_service.dart';
 import 'package:connect_b/features/admin/presentation/pages/admin_dashboard_page.dart';
+import 'package:connect_b/features/chat/presentation/pages/chat_list_page.dart';
 import 'package:connect_b/features/home/data/models/alumni_profile.dart';
 import 'package:connect_b/features/home/data/models/announcement_item.dart';
 import 'package:connect_b/features/home/data/models/job_post.dart';
 import 'package:connect_b/features/home/data/mvp_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -25,8 +27,8 @@ class _HomePageState extends State<HomePage> {
   int _refreshSeed = 0;
   bool? _isAdmin;
 
-  static const _baseTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements'];
-  static const _adminTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements', 'Manage'];
+  static const _baseTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements', 'Chat'];
+  static const _adminTabTitles = ['Home', 'Directory', 'Jobs', 'Announcements', 'Chat', 'Manage'];
 
   List<String> get _tabTitles => _isAdmin == true ? _adminTabTitles : _baseTabTitles;
 
@@ -126,6 +128,11 @@ class _HomePageState extends State<HomePage> {
                   selectedIcon: Icon(Icons.campaign),
                   label: 'Notice',
                 ),
+                const NavigationDestination(
+                  icon: Icon(Icons.chat_outlined),
+                  selectedIcon: Icon(Icons.chat),
+                  label: 'Chat',
+                ),
                 if (_isAdmin == true)
                   const NavigationDestination(
                     icon: Icon(Icons.admin_panel_settings_outlined),
@@ -167,6 +174,11 @@ class _HomePageState extends State<HomePage> {
               selectedIcon: Icon(Icons.campaign),
               label: Text('Notice'),
             ),
+            const NavigationRailDestination(
+              icon: Icon(Icons.chat_outlined),
+              selectedIcon: Icon(Icons.chat),
+              label: Text('Chat'),
+            ),
             if (_isAdmin == true)
               const NavigationRailDestination(
                 icon: Icon(Icons.admin_panel_settings_outlined),
@@ -191,6 +203,7 @@ class _HomePageState extends State<HomePage> {
           _DirectoryTab(repository: _repository, refreshSeed: _refreshSeed),
           _JobsTab(repository: _repository, refreshSeed: _refreshSeed),
           _AnnouncementsTab(repository: _repository, refreshSeed: _refreshSeed),
+          const ChatListPage(),
           if (_isAdmin == true) const AdminDashboardPage(),
         ],
       ),
@@ -308,6 +321,7 @@ class _DirectoryTabState extends State<_DirectoryTab> {
   Timer? _debounce;
   late Future<List<AlumniProfile>> _future;
   late Future<DirectoryFilterOptions> _filtersFuture;
+  // ignore: prefer_final_fields — reassigned when search is re-enabled
   String _query = '';
   String? _selectedBatch;
   String? _selectedCompany;
@@ -346,16 +360,17 @@ class _DirectoryTabState extends State<_DirectoryTab> {
     );
   }
 
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 320), () {
-      if (!mounted) return;
-      setState(() {
-        _query = value.trim();
-        _future = _load(query: _query);
-      });
-    });
-  }
+  // Search temporarily disabled
+  // void _onSearchChanged(String value) {
+  //   _debounce?.cancel();
+  //   _debounce = Timer(const Duration(milliseconds: 320), () {
+  //     if (!mounted) return;
+  //     setState(() {
+  //       _query = value.trim();
+  //       _future = _load(query: _query);
+  //     });
+  //   });
+  // }
 
   void _onBatchChanged(String? value) {
     setState(() {
@@ -391,27 +406,28 @@ class _DirectoryTabState extends State<_DirectoryTab> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        TextField(
-          controller: _searchController,
-          onChanged: _onSearchChanged,
-          decoration: InputDecoration(
-            hintText: 'Search by name or department',
-            prefixIcon: const Icon(Icons.search, color: AppColors.stone),
-            suffixIcon: _query.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.clear, color: AppColors.stone),
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() {
-                        _query = '';
-                        _future = _load();
-                      });
-                    },
-                  ),
-          ),
-        ),
-        const SizedBox(height: 12),
+        // Search bar temporarily disabled — text search needs PostgREST fix
+        // TextField(
+        //   controller: _searchController,
+        //   onChanged: _onSearchChanged,
+        //   decoration: InputDecoration(
+        //     hintText: 'Search by name or department',
+        //     prefixIcon: const Icon(Icons.search, color: AppColors.stone),
+        //     suffixIcon: _query.isEmpty
+        //         ? null
+        //         : IconButton(
+        //             icon: const Icon(Icons.clear, color: AppColors.stone),
+        //             onPressed: () {
+        //               _searchController.clear();
+        //               setState(() {
+        //                 _query = '';
+        //                 _future = _load();
+        //               });
+        //             },
+        //           ),
+        //   ),
+        // ),
+        // const SizedBox(height: 12),
         FutureBuilder<DirectoryFilterOptions>(
           future: _filtersFuture,
           builder: (context, snapshot) {
@@ -474,24 +490,67 @@ class _DirectoryTabState extends State<_DirectoryTab> {
                   final alumni = items[index];
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: AppColors.lightGray,
-                        child: Text(
-                          _initialOf(alumni.fullName),
-                          style: const TextStyle(
-                            color: AppColors.nearBlack,
-                            fontWeight: FontWeight.w500,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: AppColors.lightGray,
+                            child: Text(
+                              _initialOf(alumni.fullName),
+                              style: const TextStyle(
+                                color: AppColors.nearBlack,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      title: Text(
-                        alumni.fullName,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      subtitle: Text(
-                        alumni.subtitle,
-                        style: Theme.of(context).textTheme.bodySmall,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  alumni.fullName,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  alumni.subtitle,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: 4),
+                                GestureDetector(
+                                  onTap: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: alumni.email),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Email copied')),
+                                    );
+                                  },
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        alumni.email,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(color: AppColors.stone),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.copy,
+                                        size: 14,
+                                        color: AppColors.stone,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );

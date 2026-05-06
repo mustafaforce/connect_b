@@ -1,3 +1,4 @@
+import 'package:connect_b/features/chat/data/models/message.dart';
 import 'package:connect_b/features/home/data/models/alumni_profile.dart';
 import 'package:connect_b/features/home/data/models/announcement_item.dart';
 import 'package:connect_b/features/home/data/models/job_post.dart';
@@ -81,7 +82,7 @@ class MvpRepository {
     final cleanedQuery = query.trim();
     if (cleanedQuery.isNotEmpty) {
       final safe = _safePattern(cleanedQuery);
-      request = request.or('full_name.ilike.%$safe%,department.ilike.%$safe%');
+      request = request.or('full_name.ilike.*$safe*,department.ilike.*$safe*');
     }
     if (batch != null && batch.trim().isNotEmpty) {
       request = request.eq('batch', batch.trim());
@@ -311,6 +312,130 @@ class MvpRepository {
     return (response as List<dynamic>)
         .map((item) => AppProfile.fromMap(item as Map<String, dynamic>))
         .toList();
+  }
+
+  // ── Chat ──────────────────────────────────────────────────────
+
+  Future<List<ChatPartner>> searchUsers({
+    String query = '',
+    int limit = 30,
+  }) async {
+    final cleaned = query.trim().toLowerCase();
+    var req = _client
+        .from('profiles')
+        .select('id, full_name, email')
+        .neq('id', _currentUserId);
+
+    if (cleaned.isNotEmpty) {
+      final safe = _safePattern(cleaned);
+      req = req.or('email.ilike.%$safe%,full_name.ilike.%$safe%');
+    }
+
+    final response = await req.order('full_name').limit(limit);
+    return (response as List<dynamic>)
+        .map((r) => ChatPartner.fromMap(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<Message>> fetchMessages({
+    required String partnerId,
+    int limit = 60,
+  }) async {
+    final myId = _currentUserId;
+    final response = await _client
+        .from('messages')
+        .select('id, sender_id, receiver_id, content, created_at')
+        .or(
+          'sender_id.eq.$myId,receiver_id.eq.$myId',
+        )
+        .or(
+          'sender_id.eq.$partnerId,receiver_id.eq.$partnerId',
+        )
+        .order('created_at', ascending: true)
+        .limit(limit);
+
+    return (response as List<dynamic>)
+        .map((r) => Message.fromMap(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Message> sendMessage({
+    required String receiverId,
+    required String content,
+  }) async {
+    final data = await _client.from('messages').insert({
+      'sender_id': _currentUserId,
+      'receiver_id': receiverId,
+      'content': content.trim(),
+    }).select('id, sender_id, receiver_id, content, created_at').single();
+
+    return Message.fromMap(data);
+  }
+
+  Future<List<({
+    ChatPartner partner,
+    Message lastMessage,
+    int messageCount,
+  })>> fetchConversations() async {
+    final myId = _currentUserId;
+    final response = await _client
+        .from('messages')
+        .select(
+          'id, sender_id, receiver_id, content, created_at',
+        )
+        .or('sender_id.eq.$myId,receiver_id.eq.$myId')
+        .order('created_at', ascending: false)
+        .limit(200);
+
+    final messages = (response as List<dynamic>)
+        .map((r) => Message.fromMap(r as Map<String, dynamic>))
+        .toList();
+
+    if (messages.isEmpty) return const [];
+
+    // Group by partner ID and find last message
+    final Map<String, List<Message>> grouped = {};
+    for (final msg in messages) {
+      final partnerId = msg.senderId == myId ? msg.receiverId : msg.senderId;
+      grouped.putIfAbsent(partnerId, () => []).add(msg);
+    }
+
+    // Fetch partner profiles
+    final partnerIds = grouped.keys.toList();
+    final profileResponse = await _client
+        .from('profiles')
+        .select('id, full_name, email')
+        .inFilter('id', partnerIds);
+
+    final profiles = (profileResponse as List<dynamic>)
+        .map((r) => ChatPartner.fromMap(r as Map<String, dynamic>))
+        .toList();
+
+    final profileMap = {for (final p in profiles) p.id: p};
+
+    final conversations = <({
+      ChatPartner partner,
+      Message lastMessage,
+      int messageCount,
+    })>[];
+
+    for (final entry in grouped.entries) {
+      final partner = profileMap[entry.key];
+      if (partner == null) continue;
+      final msgs = entry.value;
+      conversations.add((
+        partner: partner,
+        lastMessage: msgs.first, // most recent (descending order)
+        messageCount: msgs.length,
+      ));
+    }
+
+    // Sort by most recent message
+    conversations.sort(
+      (a, b) => b.lastMessage.createdAt.compareTo(a.lastMessage.createdAt),
+    );
+
+    return conversations;
   }
 
   // ── Helpers ──────────────────────────────────────────────────
